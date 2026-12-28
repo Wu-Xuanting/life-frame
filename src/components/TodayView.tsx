@@ -549,7 +549,7 @@ export function TodayView({
                         const nextDone = !task.done;
                         onUpdateTask(task.id, { done: nextDone });
                         if (nextDone) {
-                          onNotify?.('搞定了，要记一笔吗？', {
+                          onNotify?.('已完成，记一笔？', {
                             label: '记录',
                             action: () => openTraceSheet(task),
                           });

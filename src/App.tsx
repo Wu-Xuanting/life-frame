@@ -566,8 +566,8 @@ export function App() {
       </div>
 
       {toast && (
-        <div className="anim-toast fixed top-5 left-1/2 z-50 px-4 py-2 rounded-full bg-[#111827] text-white text-xs font-semibold shadow-lg flex items-center gap-3">
-          <span>{toast.msg}</span>
+        <div className="anim-toast fixed bottom-24 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] px-4 py-2.5 rounded-full bg-[#111827] text-white text-xs font-semibold shadow-lg flex items-center gap-3 whitespace-nowrap">
+          <span className="truncate">{toast.msg}</span>
           {toast.onUndo && toast.undoLabel && (
             <button
               type="button"
@@ -575,7 +575,7 @@ export function App() {
                 toast.onUndo?.();
                 setToast(null);
               }}
-              className="text-[#93C5FD] hover:underline"
+              className="text-[#93C5FD] hover:underline shrink-0 whitespace-nowrap"
             >
               {toast.undoLabel}
             </button>

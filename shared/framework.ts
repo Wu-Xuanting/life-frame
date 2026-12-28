@@ -75,18 +75,26 @@ export interface QuickTagMeta {
 
 export const QUICK_TAGS: QuickTagMeta[] = [
   { bucket: 'real', subcategory: 'work_money', label: '赚钱', color: '#2563EB', softBg: '#EFF6FF' },
-  { bucket: 'real', subcategory: 'work_meaning', label: '意义', color: '#0284C7', softBg: '#F0F9FF' },
-  { bucket: 'real', subcategory: 'work_anxiety', label: '焦虑税', color: '#D97706', softBg: '#FFFBEB' },
   { bucket: 'real', subcategory: 'life_growth', label: '成长', color: '#059669', softBg: '#ECFDF5' },
   { bucket: 'real', subcategory: 'life_health', label: '健康', color: '#0D9488', softBg: '#F0FDFA' },
+  { bucket: 'real', subcategory: 'life_daily', label: '日常', color: '#64748B', softBg: '#F1F5F9' },
+  { bucket: 'real', subcategory: 'work_meaning', label: '意义', color: '#0284C7', softBg: '#F0F9FF' },
   { bucket: 'play', subcategory: 'play_interest', label: '兴趣', color: '#E06D53', softBg: '#FDF1EE' },
   { bucket: 'play', subcategory: 'play_love', label: '恋爱', color: '#E11D48', softBg: '#FFF1F2' },
   { bucket: 'play', subcategory: 'life_social', label: '社交', color: '#7C3AED', softBg: '#F5F3FF' },
 ];
 
-export const QUICK_TAG_MAP: Record<string, QuickTagMeta> = Object.fromEntries(
-  QUICK_TAGS.map((t) => [t.subcategory, t]),
-);
+export const QUICK_TAG_MAP: Record<string, QuickTagMeta> = {
+  ...Object.fromEntries(QUICK_TAGS.map((t) => [t.subcategory, t])),
+  // Legacy fallback so older tasks tagged work_anxiety still display cleanly
+  work_anxiety: {
+    bucket: 'real',
+    subcategory: 'life_daily',
+    label: '日常',
+    color: '#64748B',
+    softBg: '#F1F5F9',
+  },
+};
 
 export const REAL_WORK_PROOFS: Array<{ id: RealWorkProofId; label: string }> = [
   { id: 'cross_off', label: '能划掉' },

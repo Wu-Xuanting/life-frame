@@ -171,11 +171,13 @@ app.post('/api/wishes', async (c) => {
   const id = w.id || `ws_${crypto.randomUUID().slice(0, 8)}`;
   const createdAt = w.createdAt || new Date().toISOString();
   db.query(`
-    INSERT INTO wishes (id, kind, type, title, note, status, achieved_date, steps, sort_order, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO wishes (id, kind, bucket, subcategory, type, title, note, status, achieved_date, steps, sort_order, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id,
-    w.kind === 'project' || w.kind === 'chore' ? w.kind : 'wish',
+    w.kind === 'task' ? 'task' : 'wish',
+    w.bucket === 'play' ? 'play' : 'real',
+    w.subcategory ?? 'work_meaning',
     w.type,
     w.title.trim(),
     w.note ?? '',
@@ -185,7 +187,7 @@ app.post('/api/wishes', async (c) => {
     Number(w.sortOrder ?? 0),
     createdAt,
   );
-  return c.json({ ...w, id, kind: w.kind ?? 'wish', createdAt }, 201);
+  return c.json({ ...w, id, kind: w.kind === 'task' ? 'task' : 'wish', createdAt }, 201);
 });
 
 app.put('/api/wishes/:id', async (c) => {
@@ -194,6 +196,8 @@ app.put('/api/wishes/:id', async (c) => {
   db.query(`
     UPDATE wishes
     SET kind = COALESCE(?, kind),
+        bucket = COALESCE(?, bucket),
+        subcategory = COALESCE(?, subcategory),
         type = COALESCE(?, type),
         title = COALESCE(?, title),
         note = COALESCE(?, note),
@@ -204,6 +208,8 @@ app.put('/api/wishes/:id', async (c) => {
     WHERE id = ?
   `).run(
     w.kind ?? null,
+    w.bucket ?? null,
+    w.subcategory ?? null,
     w.type ?? null,
     w.title !== undefined ? w.title.trim() : null,
     w.note ?? null,

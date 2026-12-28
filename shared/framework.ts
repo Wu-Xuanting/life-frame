@@ -16,39 +16,28 @@ export type SubcategoryId =
 
 export type ThicknessTypeId = 'work' | 'relation' | 'span' | 'explore' | 'immerse';
 
-export type TodoKind = 'wish' | 'project' | 'chore';
+export type TodoKind = 'task' | 'wish';
 
 export const TODO_KINDS: Array<{
   id: TodoKind;
   label: string;
-  doneAction: string;
   placeholder: string;
   color: string;
   softBg: string;
 }> = [
   {
+    id: 'task',
+    label: '事项',
+    placeholder: '写一件以后要放进「今天」的事',
+    color: '#111827',
+    softBg: '#F3F4F6',
+  },
+  {
     id: 'wish',
-    label: '期盼',
-    doneAction: '实现了',
+    label: '想做的',
     placeholder: '写一件期待发生的事',
     color: '#7C3AED',
     softBg: '#F5F3FF',
-  },
-  {
-    id: 'project',
-    label: '正事',
-    doneAction: '搞定了',
-    placeholder: '阶段性要推进的事，如备战春招、写完项目模块',
-    color: '#2563EB',
-    softBg: '#EFF6FF',
-  },
-  {
-    id: 'chore',
-    label: '琐事',
-    doneAction: '划掉',
-    placeholder: '做完就划掉，如交房租、退订阅、挂号',
-    color: '#475569',
-    softBg: '#F1F5F9',
   },
 ];
 
@@ -257,6 +246,8 @@ export interface AnchorLog {
 export interface ThicknessWish {
   id: string;
   kind?: TodoKind;
+  bucket?: BucketId;
+  subcategory?: SubcategoryId;
   type: ThicknessTypeId;
   title: string;
   note: string;

@@ -11,14 +11,17 @@ import {
   Gamepad2,
   ListChecks,
   GripVertical,
-  Target,
-  CheckSquare,
+  ArrowUpRight,
 } from 'lucide-react';
 import {
+  QUICK_TAG_MAP,
+  QUICK_TAGS,
   THICKNESS_MAP,
   THICKNESS_TYPES,
   TODO_KIND_MAP,
   TODO_KINDS,
+  type BucketId,
+  type SubcategoryId,
   type ThicknessTypeId,
   type ThicknessWish,
   type TodoKind,
@@ -36,6 +39,7 @@ interface ThicknessViewProps {
   wishes: ThicknessWish[];
   onSaveWish: (wish: ThicknessWish, isEdit: boolean) => void;
   onAchieveWish: (wish: ThicknessWish) => void;
+  onMoveToToday: (wish: ThicknessWish) => void;
   onDeleteWish: (id: string) => void;
   onReorderWishes: (ids: string[]) => void;
 }
@@ -52,6 +56,7 @@ export function ThicknessView({
   wishes,
   onSaveWish,
   onAchieveWish,
+  onMoveToToday,
   onDeleteWish,
   onReorderWishes,
 }: ThicknessViewProps) {
@@ -60,7 +65,9 @@ export function ThicknessView({
   const [expandedWishId, setExpandedWishId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<ThicknessWish | null>(null);
-  const [kind, setKind] = useState<TodoKind>('wish');
+  const [kind, setKind] = useState<TodoKind>('task');
+  const [bucket, setBucket] = useState<BucketId>('real');
+  const [subcategory, setSubcategory] = useState<SubcategoryId>('work_meaning');
   const [type, setType] = useState<ThicknessTypeId>('explore');
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
@@ -95,9 +102,11 @@ export function ThicknessView({
     onReorderWishes,
   );
 
-  const openCreate = (presetKind: TodoKind = 'wish') => {
+  const openCreate = (presetKind: TodoKind = 'task') => {
     setEditing(null);
     setKind(presetKind);
+    setBucket('real');
+    setSubcategory('work_meaning');
     setType('explore');
     setTitle('');
     setNote('');
@@ -107,6 +116,8 @@ export function ThicknessView({
   const openEdit = (w: ThicknessWish) => {
     setEditing(w);
     setKind(w.kind ?? 'wish');
+    setBucket(w.bucket === 'play' ? 'play' : 'real');
+    setSubcategory(w.subcategory ?? (w.bucket === 'play' ? 'play_interest' : 'work_meaning'));
     setType(w.type);
     setTitle(w.title);
     setNote(w.note);
@@ -120,6 +131,8 @@ export function ThicknessView({
       {
         id: editing?.id ?? uid('ws'),
         kind,
+        bucket,
+        subcategory,
         type,
         title: title.trim(),
         note: note.trim(),
@@ -189,27 +202,31 @@ export function ThicknessView({
         {activeWishes.length === 0 ? (
           <button
             type="button"
-            onClick={() => openCreate(filter === 'all' ? 'wish' : filter)}
+            onClick={() => openCreate(filter === 'all' ? 'task' : filter)}
             className="widget-card w-full py-10 px-6 text-center"
           >
             <div className="text-sm font-semibold text-[#111827]">
               {filter === 'all' ? '写一件等待去做的事' : TODO_KIND_MAP[filter].placeholder}
             </div>
-            <div className="mt-1 text-xs text-[#6B7280]">期盼、正事、琐事，统一放在这里</div>
+            <div className="mt-1 text-xs text-[#6B7280]">事项可随时加入今天，想做的完成后自动记入厚度</div>
           </button>
         ) : (
           activeWishes.map((w) => {
-            const itemKind: TodoKind = w.kind ?? 'wish';
-            const kindMeta = TODO_KIND_MAP[itemKind];
-            const meta = itemKind === 'wish' ? THICKNESS_MAP[w.type] : kindMeta;
-            const Icon =
-              itemKind === 'wish'
-                ? TYPE_ICONS[w.type]
-                : itemKind === 'project'
-                  ? Target
-                  : CheckSquare;
-            const badgeText =
-              itemKind === 'wish' ? `期盼 · ${THICKNESS_MAP[w.type].label}` : kindMeta.label;
+            const itemKind: TodoKind = w.kind === 'task' ? 'task' : 'wish';
+            const isTask = itemKind === 'task';
+            const itemBucket: BucketId = w.bucket === 'play' ? 'play' : 'real';
+            const tag = w.subcategory ? QUICK_TAG_MAP[w.subcategory] : undefined;
+            const wishMeta = THICKNESS_MAP[w.type];
+            const accentColor = isTask
+              ? tag?.color ?? (itemBucket === 'play' ? '#EA580C' : '#4B5563')
+              : wishMeta.color;
+            const softBg = isTask
+              ? tag?.softBg ?? (itemBucket === 'play' ? '#FFF7ED' : '#F3F4F6')
+              : wishMeta.softBg;
+            const Icon = TYPE_ICONS[w.type];
+            const badgeText = isTask
+              ? `${itemBucket === 'play' ? '玩' : '实事'}${tag ? ` · ${tag.label}` : ''}`
+              : `想做的 · ${wishMeta.label}`;
             const steps = w.steps ?? [];
             const stepsDone = steps.filter((s) => s.done).length;
             const isExpanded = expandedWishId === w.id;
@@ -231,14 +248,16 @@ export function ThicknessView({
                   >
                     <GripVertical className="w-4 h-4" />
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => openEdit(w)}
-                    className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
-                    style={{ backgroundColor: meta.softBg, color: meta.color }}
-                  >
-                    <Icon className="w-4 h-4" />
-                  </button>
+                  {!isTask && (
+                    <button
+                      type="button"
+                      onClick={() => openEdit(w)}
+                      className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: softBg, color: accentColor }}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -246,7 +265,18 @@ export function ThicknessView({
                     className="flex-1 min-w-0 text-left"
                   >
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[11px] font-semibold" style={{ color: meta.color }}>
+                      <span
+                        className={
+                          isTask
+                            ? 'px-2 py-0.5 rounded-full text-[11px] font-semibold'
+                            : 'text-[11px] font-semibold'
+                        }
+                        style={
+                          isTask
+                            ? { backgroundColor: softBg, color: accentColor }
+                            : { color: accentColor }
+                        }
+                      >
                         {badgeText}
                       </span>
                       {steps.length > 0 && (
@@ -255,7 +285,7 @@ export function ThicknessView({
                         </span>
                       )}
                     </div>
-                    <div className="text-[15px] font-semibold text-[#111827] leading-snug truncate">
+                    <div className="mt-0.5 text-[15px] font-semibold text-[#111827] leading-snug truncate">
                       {w.title}
                     </div>
                     {w.note && <div className="mt-0.5 text-xs text-[#6B7280] truncate">{w.note}</div>}
@@ -274,14 +304,25 @@ export function ThicknessView({
                     >
                       <ListChecks className="w-3.5 h-3.5" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => onAchieveWish(w)}
-                      style={{ backgroundColor: meta.softBg, color: meta.color }}
-                      className="px-3 py-1.5 rounded-full text-xs font-semibold active:scale-90 transition-transform"
-                    >
-                      {kindMeta.doneAction}
-                    </button>
+                    {isTask ? (
+                      <button
+                        type="button"
+                        onClick={() => onMoveToToday(w)}
+                        className="inline-flex items-center gap-0.5 px-2.5 py-1.5 rounded-full bg-[#111827] text-white text-xs font-semibold active:scale-90 transition-transform whitespace-nowrap"
+                      >
+                        今天
+                        <ArrowUpRight className="w-3 h-3" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onAchieveWish(w)}
+                        style={{ backgroundColor: softBg, color: accentColor }}
+                        className="px-3 py-1.5 rounded-full text-xs font-semibold active:scale-90 transition-transform whitespace-nowrap"
+                      >
+                        实现了
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -289,7 +330,7 @@ export function ThicknessView({
                   <div className="pt-2.5 border-t border-[#F3F4F6]">
                     <StepChecklist
                       steps={steps}
-                      accentColor={meta.color}
+                      accentColor={accentColor}
                       onChange={(nextSteps) => onSaveWish({ ...w, steps: nextSteps }, true)}
                     />
                   </div>
@@ -337,12 +378,12 @@ export function ThicknessView({
       <BottomSheet open={sheetOpen} onClose={() => setSheetOpen(false)}>
             <div className="flex items-center justify-between">
               <div className="bg-[#F3F4F6] rounded-full p-0.5">
-                <div className="relative grid grid-cols-3">
+                <div className="relative grid grid-cols-2">
                   <span
                     aria-hidden="true"
-                    className="anim-pill-track absolute inset-y-0 left-0 w-1/3 rounded-full"
+                    className="anim-pill-track absolute inset-y-0 left-0 w-1/2 rounded-full"
                     style={{
-                      transform: `translateX(${TODO_KINDS.findIndex((k) => k.id === kind) * 100}%)`,
+                      transform: `translateX(${kind === 'wish' ? 100 : 0}%)`,
                       backgroundColor: TODO_KIND_MAP[kind].color,
                     }}
                   />
@@ -351,7 +392,7 @@ export function ThicknessView({
                       key={k.id}
                       type="button"
                       onClick={() => setKind(k.id)}
-                      className={`relative z-10 px-4 py-1.5 rounded-full text-xs font-semibold transition-colors duration-200 whitespace-nowrap ${
+                      className={`relative z-10 px-5 py-1.5 rounded-full text-xs font-semibold transition-colors duration-200 whitespace-nowrap ${
                         kind === k.id ? 'text-white' : 'text-[#6B7280]'
                       }`}
                     >
@@ -369,7 +410,54 @@ export function ThicknessView({
               </button>
             </div>
             <form onSubmit={handleSubmit} className="space-y-4">
-              {kind === 'wish' && (
+              {kind === 'task' ? (
+                <div className="space-y-3">
+                  <div className="bg-[#F3F4F6] rounded-full p-0.5 w-fit">
+                    <div className="relative grid grid-cols-2">
+                      <span
+                        aria-hidden="true"
+                        className="anim-pill-track absolute inset-y-0 left-0 w-1/2 rounded-full"
+                        style={{
+                          transform: `translateX(${bucket === 'play' ? 100 : 0}%)`,
+                          backgroundColor: bucket === 'play' ? '#F97316' : '#111827',
+                        }}
+                      />
+                      {(['real', 'play'] as const).map((b) => (
+                        <button
+                          key={b}
+                          type="button"
+                          onClick={() => {
+                            setBucket(b);
+                            setSubcategory(b === 'play' ? 'play_interest' : 'work_meaning');
+                          }}
+                          className={`relative z-10 px-4 py-1 rounded-full text-xs font-semibold transition-colors duration-200 ${
+                            bucket === b ? 'text-white' : 'text-[#6B7280]'
+                          }`}
+                        >
+                          {b === 'real' ? '实事' : '玩'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUICK_TAGS.filter((tg) => tg.bucket === bucket).map((tg) => (
+                      <button
+                        key={tg.subcategory}
+                        type="button"
+                        onClick={() => setSubcategory(tg.subcategory)}
+                        style={
+                          subcategory === tg.subcategory
+                            ? { backgroundColor: tg.color, color: '#FFFFFF' }
+                            : { backgroundColor: tg.softBg, color: tg.color }
+                        }
+                        className="btn-press px-3 py-1.5 rounded-full text-xs font-semibold"
+                      >
+                        {tg.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
                 <div className="flex flex-wrap gap-1.5">
                   {THICKNESS_TYPES.map((t) => {
                     const active = type === t.id;
@@ -398,7 +486,7 @@ export function ThicknessView({
                 placeholder={
                   kind === 'wish'
                     ? THICKNESS_MAP[type].wishPlaceholder
-                    : TODO_KIND_MAP[kind].placeholder
+                    : TODO_KIND_MAP.task.placeholder
                 }
                 className="w-full rounded-2xl bg-[#F4F5F7] px-4 py-3 text-[15px] outline-none focus:ring-2 focus:ring-[#2563EB]/30"
                 required
@@ -422,7 +510,7 @@ export function ThicknessView({
                 )}
                 <button
                   type="submit"
-                  style={{ backgroundColor: TODO_KIND_MAP[kind].color }}
+                  style={{ backgroundColor: kind === 'task' && bucket === 'play' ? '#F97316' : TODO_KIND_MAP[kind].color }}
                   className="btn-press flex-1 py-3 rounded-2xl text-white text-sm font-semibold"
                 >
                   {editing ? '保存' : '加入待办'}

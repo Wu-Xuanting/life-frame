@@ -263,33 +263,72 @@ export function App() {
     );
   };
 
+  const handleMoveWishToToday = async (wish: ThicknessWish) => {
+    const task: RealTask = {
+      id: uid('tk'),
+      date: today,
+      title: wish.title,
+      bucket: wish.bucket ?? 'real',
+      subcategory: wish.subcategory ?? (wish.bucket === 'play' ? 'play_interest' : 'work_meaning'),
+      proof: 'cross_off',
+      done: false,
+      artifactNote: wish.note ?? '',
+      steps: wish.steps ?? [],
+      createdAt: new Date().toISOString(),
+    };
+    updateLocal((prev) => ({
+      ...prev,
+      tasks: [task, ...prev.tasks],
+      wishes: prev.wishes.filter((w) => w.id !== wish.id),
+    }));
+    showToast('已加入今日安排', {
+      label: '撤销',
+      action: () => {
+        updateLocal((prev) => ({
+          ...prev,
+          tasks: prev.tasks.filter((t) => t.id !== task.id),
+          wishes: [wish, ...prev.wishes],
+        }));
+        void Promise.all([
+          mutateWithQueue({ method: 'DELETE', url: `/api/tasks/${task.id}` }, () =>
+            api.deleteTask(task.id),
+          ),
+          mutateWithQueue({ method: 'POST', url: '/api/wishes', body: wish }, () =>
+            api.createWish(wish),
+          ),
+        ]);
+      },
+    });
+    await Promise.all([
+      mutateWithQueue({ method: 'POST', url: '/api/tasks', body: task }, () =>
+        api.createTask(task),
+      ),
+      mutateWithQueue({ method: 'DELETE', url: `/api/wishes/${wish.id}` }, () =>
+        api.deleteWish(wish.id),
+      ),
+    ]);
+  };
+
   const handleAchieveWish = async (wish: ThicknessWish) => {
-    const kind = wish.kind ?? 'wish';
-    const shouldTrace = kind !== 'chore';
     const updated: ThicknessWish = { ...wish, status: 'achieved', achievedDate: today };
-    const trace: TraceEntry | null = shouldTrace
-      ? {
-          id: uid('tr'),
-          date: today,
-          source: 'thickness',
-          tag: kind === 'wish' ? wish.type : 'daily',
-          title: wish.title,
-          summary: wish.note,
-          link: '',
-          createdAt: new Date().toISOString(),
-        }
-      : null;
+    const trace: TraceEntry = {
+      id: uid('tr'),
+      date: today,
+      source: 'thickness',
+      tag: wish.type,
+      title: wish.title,
+      summary: wish.note,
+      link: '',
+      createdAt: new Date().toISOString(),
+    };
 
     updateLocal((prev) => ({
       ...prev,
       wishes: prev.wishes.map((w) => (w.id === wish.id ? updated : w)),
-      traces: trace ? [trace, ...prev.traces] : prev.traces,
+      traces: [trace, ...prev.traces],
     }));
 
-    const msg =
-      kind === 'wish' ? '实现了，已记入厚度' : kind === 'project' ? '搞定了，已记入厚度' : '划掉了';
-
-    showToast(msg, {
+    showToast('实现了，已记入厚度', {
       label: '撤销',
       action: () => {
         updateLocal((prev) => ({
@@ -297,26 +336,21 @@ export function App() {
           wishes: prev.wishes.map((w) =>
             w.id === wish.id ? { ...w, status: 'wish', achievedDate: '' } : w,
           ),
-          traces: trace ? prev.traces.filter((t) => t.id !== trace.id) : prev.traces,
+          traces: prev.traces.filter((t) => t.id !== trace.id),
         }));
-        const ops: Array<Promise<unknown>> = [
+        void Promise.all([
           mutateWithQueue(
             { method: 'PUT', url: `/api/wishes/${wish.id}`, body: { status: 'wish', achievedDate: '' } },
             () => api.updateWish(wish.id, { status: 'wish', achievedDate: '' }),
           ),
-        ];
-        if (trace) {
-          ops.push(
-            mutateWithQueue({ method: 'DELETE', url: `/api/traces/${trace.id}` }, () =>
-              api.deleteTrace(trace.id),
-            ),
-          );
-        }
-        void Promise.all(ops);
+          mutateWithQueue({ method: 'DELETE', url: `/api/traces/${trace.id}` }, () =>
+            api.deleteTrace(trace.id),
+          ),
+        ]);
       },
     });
 
-    const saveOps: Array<Promise<unknown>> = [
+    await Promise.all([
       mutateWithQueue(
         {
           method: 'PUT',
@@ -325,15 +359,10 @@ export function App() {
         },
         () => api.updateWish(wish.id, { status: 'achieved', achievedDate: today }),
       ),
-    ];
-    if (trace) {
-      saveOps.push(
-        mutateWithQueue({ method: 'POST', url: '/api/traces', body: trace }, () =>
-          api.createTrace(trace),
-        ),
-      );
-    }
-    await Promise.all(saveOps);
+      mutateWithQueue({ method: 'POST', url: '/api/traces', body: trace }, () =>
+        api.createTrace(trace),
+      ),
+    ]);
   };
 
   const handleDeleteWish = async (id: string) => {
@@ -466,6 +495,7 @@ export function App() {
             wishes={state.wishes}
             onSaveWish={handleSaveWish}
             onAchieveWish={handleAchieveWish}
+            onMoveToToday={handleMoveWishToToday}
             onDeleteWish={handleDeleteWish}
             onReorderWishes={(ids) => void handleReorder('wishes', ids)}
           />

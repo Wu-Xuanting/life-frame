@@ -99,6 +99,8 @@ ensureColumn('tasks_v3', 'steps', `TEXT NOT NULL DEFAULT '[]'`);
 ensureColumn('tasks_v3', 'sort_order', `INTEGER NOT NULL DEFAULT 0`);
 ensureColumn('wishes', 'steps', `TEXT NOT NULL DEFAULT '[]'`);
 ensureColumn('wishes', 'kind', `TEXT NOT NULL DEFAULT 'wish'`);
+ensureColumn('wishes', 'bucket', `TEXT NOT NULL DEFAULT 'real'`);
+ensureColumn('wishes', 'subcategory', `TEXT NOT NULL DEFAULT 'work_meaning'`);
 ensureColumn('wishes', 'sort_order', `INTEGER NOT NULL DEFAULT 0`);
 ensureColumn('traces', 'sort_order', `INTEGER NOT NULL DEFAULT 0`);
 
@@ -308,13 +310,17 @@ export function getFullState(): AppStatePayload {
   const wishes = (
     db
       .query(
-        `SELECT id, kind, type, title, note, status, achieved_date, steps, sort_order, created_at
+        `SELECT id, kind, bucket, subcategory, type, title, note, status, achieved_date, steps, sort_order, created_at
          FROM wishes ORDER BY status DESC, sort_order ASC, created_at DESC`,
       )
       .all() as Array<Record<string, unknown>>
   ).map((r) => ({
     id: String(r.id),
-    kind: (r.kind === 'project' || r.kind === 'chore' ? r.kind : 'wish') as ThicknessWish['kind'],
+    kind: (r.kind === 'task' || r.kind === 'project' || r.kind === 'chore'
+      ? 'task'
+      : 'wish') as ThicknessWish['kind'],
+    bucket: (r.bucket === 'play' ? 'play' : 'real') as ThicknessWish['bucket'],
+    subcategory: String(r.subcategory ?? 'work_meaning') as ThicknessWish['subcategory'],
     type: String(r.type) as ThicknessWish['type'],
     title: String(r.title),
     note: String(r.note ?? ''),
@@ -441,13 +447,15 @@ export function importFullState(payload: Partial<AppStatePayload>) {
       if (valid.length !== payload.wishes.length) throw new Error('备份格式无效：wishes 存在异常记录');
       db.query(`DELETE FROM wishes`).run();
       const s = db.query(`
-        INSERT INTO wishes (id, kind, type, title, note, status, achieved_date, steps, sort_order, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO wishes (id, kind, bucket, subcategory, type, title, note, status, achieved_date, steps, sort_order, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       for (const w of valid) {
         s.run(
           w.id,
-          w.kind === 'project' || w.kind === 'chore' ? w.kind : 'wish',
+          w.kind === 'task' ? 'task' : 'wish',
+          w.bucket === 'play' ? 'play' : 'real',
+          w.subcategory ?? 'work_meaning',
           w.type ?? 'explore',
           w.title,
           w.note ?? '',

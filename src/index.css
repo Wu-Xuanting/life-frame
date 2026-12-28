@@ -1,0 +1,221 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "PingFang SC", "Hiragino Sans GB", "SF Pro Text", "Microsoft YaHei UI", "Inter", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    overflow-y: scroll;
+    scrollbar-gutter: stable;
+  }
+
+  html,
+  body {
+    background-color: #F4F5F7;
+    color: #111827;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  a:focus-visible {
+    outline: 2px solid #2563EB;
+    outline-offset: 2px;
+  }
+}
+
+.widget-card {
+  background: #FFFFFF;
+  border-radius: 24px;
+  box-shadow: 0 2px 10px rgba(17, 24, 39, 0.04);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.safe-bottom {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem);
+}
+
+/* ===== Cohesive Motion System ===== */
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    opacity: 0.6;
+    transform: translateY(32px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sheet-down {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+@keyframes backdrop-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes backdrop-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes expand-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes check-pop {
+  0% {
+    transform: scale(0.75);
+  }
+  55% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+/* CRITICAL: use `backwards` so no persistent transform creates a containing block for `position: fixed` bottom sheets */
+.anim-page {
+  animation: page-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.anim-pill-track {
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn-press {
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.btn-press:active {
+  transform: scale(0.95);
+}
+
+.anim-sheet {
+  animation: sheet-up 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-sheet-out {
+  animation: sheet-down 200ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.anim-backdrop {
+  animation: backdrop-fade 180ms ease-out both;
+}
+
+.anim-backdrop-out {
+  animation: backdrop-fade-out 180ms ease-in both;
+}
+
+.anim-expand {
+  animation: expand-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.accordion {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+.accordion[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.accordion > .accordion-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.anim-pop {
+  animation: check-pop 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-toast {
+  animation: toast-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.drag-item-active {
+  opacity: 0.96;
+  box-shadow: 0 12px 30px rgba(17, 24, 39, 0.14);
+  z-index: 20;
+  position: relative;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-page,
+  .anim-sheet,
+  .anim-backdrop,
+  .anim-expand,
+  .anim-pop,
+  .anim-toast {
+    animation: none !important;
+  }
+
+  .widget-card,
+  button {
+    transition: none !important;
+  }
+}

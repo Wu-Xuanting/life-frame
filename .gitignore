@@ -1,0 +1,14 @@
+node_modules
+dist
+data
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.apk
+.env
+.DS_Store
+android/local.properties
+android/.gradle
+android/build
+android/app/build
+android/capacitor-cordova-android-plugins/build

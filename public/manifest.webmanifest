@@ -1,0 +1,18 @@
+{
+  "name": "留白 · 生活框架",
+  "short_name": "留白",
+  "description": "基于生活框架论的个人时间安排、三状态执行与生活厚度记录工具",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F4F5F7",
+  "theme_color": "#F4F5F7",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

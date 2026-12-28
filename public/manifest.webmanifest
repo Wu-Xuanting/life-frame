@@ -1,6 +1,6 @@
 {
-  "name": "留白 · 生活框架",
-  "short_name": "留白",
+  "name": "Liframe · 生活框架",
+  "short_name": "Liframe",
   "description": "基于生活框架论的个人时间安排、三状态执行与生活厚度记录工具",
   "start_url": "/",
   "display": "standalone",

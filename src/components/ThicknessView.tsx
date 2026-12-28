@@ -65,10 +65,10 @@ export function ThicknessView({
   const [expandedWishId, setExpandedWishId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<ThicknessWish | null>(null);
-  const [kind, setKind] = useState<TodoKind>('task');
+  const [kind, setKind] = useState<TodoKind>('wish');
   const [bucket, setBucket] = useState<BucketId>('real');
-  const [subcategory, setSubcategory] = useState<SubcategoryId>('work_meaning');
-  const [type, setType] = useState<ThicknessTypeId>('explore');
+  const [subcategory, setSubcategory] = useState<SubcategoryId>('work_money');
+  const [type, setType] = useState<ThicknessTypeId>('work');
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
 
@@ -102,12 +102,12 @@ export function ThicknessView({
     onReorderWishes,
   );
 
-  const openCreate = (presetKind: TodoKind = 'task') => {
+  const openCreate = (presetKind: TodoKind = 'wish') => {
     setEditing(null);
     setKind(presetKind);
     setBucket('real');
-    setSubcategory('work_meaning');
-    setType('explore');
+    setSubcategory('work_money');
+    setType('work');
     setTitle('');
     setNote('');
     setSheetOpen(true);
@@ -117,7 +117,7 @@ export function ThicknessView({
     setEditing(w);
     setKind(w.kind ?? 'wish');
     setBucket(w.bucket === 'play' ? 'play' : 'real');
-    setSubcategory(w.subcategory ?? (w.bucket === 'play' ? 'play_interest' : 'work_meaning'));
+    setSubcategory(w.subcategory ?? (w.bucket === 'play' ? 'play_interest' : 'work_money'));
     setType(w.type);
     setTitle(w.title);
     setNote(w.note);
@@ -202,7 +202,7 @@ export function ThicknessView({
         {activeWishes.length === 0 ? (
           <button
             type="button"
-            onClick={() => openCreate(filter === 'all' ? 'task' : filter)}
+            onClick={() => openCreate(filter === 'all' ? 'wish' : filter)}
             className="widget-card w-full py-10 px-6 text-center"
           >
             <div className="text-sm font-semibold text-[#111827]">
@@ -218,10 +218,10 @@ export function ThicknessView({
             const tag = w.subcategory ? QUICK_TAG_MAP[w.subcategory] : undefined;
             const wishMeta = THICKNESS_MAP[w.type];
             const accentColor = isTask
-              ? tag?.color ?? (itemBucket === 'play' ? '#EA580C' : '#4B5563')
+              ? tag?.color ?? (itemBucket === 'play' ? '#E5B428' : '#4B5563')
               : wishMeta.color;
             const softBg = isTask
-              ? tag?.softBg ?? (itemBucket === 'play' ? '#FFF7ED' : '#F3F4F6')
+              ? tag?.softBg ?? (itemBucket === 'play' ? '#FFFBE6' : '#F3F4F6')
               : wishMeta.softBg;
             const Icon = TYPE_ICONS[w.type];
             const badgeText = isTask
@@ -383,7 +383,7 @@ export function ThicknessView({
                     aria-hidden="true"
                     className="anim-pill-track absolute inset-y-0 left-0 w-1/2 rounded-full"
                     style={{
-                      transform: `translateX(${kind === 'wish' ? 100 : 0}%)`,
+                      transform: `translateX(${kind === 'task' ? 100 : 0}%)`,
                       backgroundColor: TODO_KIND_MAP[kind].color,
                     }}
                   />
@@ -419,7 +419,7 @@ export function ThicknessView({
                         className="anim-pill-track absolute inset-y-0 left-0 w-1/2 rounded-full"
                         style={{
                           transform: `translateX(${bucket === 'play' ? 100 : 0}%)`,
-                          backgroundColor: bucket === 'play' ? '#F97316' : '#111827',
+                          backgroundColor: bucket === 'play' ? '#E5B428' : '#111827',
                         }}
                       />
                       {(['real', 'play'] as const).map((b) => (
@@ -428,7 +428,7 @@ export function ThicknessView({
                           type="button"
                           onClick={() => {
                             setBucket(b);
-                            setSubcategory(b === 'play' ? 'play_interest' : 'work_meaning');
+                            setSubcategory(b === 'play' ? 'play_interest' : 'work_money');
                           }}
                           className={`relative z-10 px-4 py-1 rounded-full text-xs font-semibold transition-colors duration-200 ${
                             bucket === b ? 'text-white' : 'text-[#6B7280]'
@@ -510,7 +510,7 @@ export function ThicknessView({
                 )}
                 <button
                   type="submit"
-                  style={{ backgroundColor: kind === 'task' && bucket === 'play' ? '#F97316' : TODO_KIND_MAP[kind].color }}
+                  style={{ backgroundColor: kind === 'task' && bucket === 'play' ? '#E5B428' : TODO_KIND_MAP[kind].color }}
                   className="btn-press flex-1 py-3 rounded-2xl text-white text-sm font-semibold"
                 >
                   {editing ? '保存' : '加入待办'}

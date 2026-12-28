@@ -4,7 +4,6 @@ import {
   Plus,
   X,
   BookmarkPlus,
-  SlidersHorizontal,
   Pencil,
   GripVertical,
 } from 'lucide-react';
@@ -29,7 +28,6 @@ import {
 import { formatChineseDate, getWeekDates, uid } from '@/lib/dates';
 import { StepChecklist } from '@/components/StepChecklist';
 import { ConfirmDeleteButton } from '@/components/ConfirmDeleteButton';
-import { Accordion } from '@/components/Accordion';
 import { BottomSheet } from '@/components/BottomSheet';
 import { useDragReorder } from '@/hooks/useDragReorder';
 
@@ -48,6 +46,7 @@ interface TodayViewProps {
     task: RealTask,
     override: { tag: ThicknessTypeId | 'daily'; title: string; summary: string },
   ) => void;
+  onNotify?: (msg: string, action?: { label: string; action: () => void }) => void;
   onReorderAnchors: (ids: string[]) => void;
   onReorderTasks: (ids: string[]) => void;
 }
@@ -64,6 +63,7 @@ export function TodayView({
   onSaveAnchor,
   onArchiveAnchor,
   onSaveTaskToTrace,
+  onNotify,
   onReorderAnchors,
   onReorderTasks,
 }: TodayViewProps) {
@@ -75,7 +75,7 @@ export function TodayView({
 
   // Task creation state
   const [bucket, setBucket] = useState<BucketId>('real');
-  const [subcategory, setSubcategory] = useState<SubcategoryId>('work_meaning');
+  const [subcategory, setSubcategory] = useState<SubcategoryId>('work_money');
   const [title, setTitle] = useState('');
 
   // Anchor creation/edit state (ALL anchors share the exact same model!)
@@ -83,8 +83,6 @@ export function TodayView({
   const [anchorDim, setAnchorDim] = useState<LongTermDimId>('health');
   const [anchorCadence, setAnchorCadence] = useState<AnchorCadence>('daily');
   const [anchorColor, setAnchorColor] = useState<string>('#2563EB');
-
-  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
 
   // Trace confirmation sheet (so user always sees & confirms the tag before saving)
   const [traceTask, setTraceTask] = useState<RealTask | null>(null);
@@ -164,7 +162,7 @@ export function TodayView({
   const openTaskSheet = (presetBucket: BucketId = 'real') => {
     setEditingTask(null);
     setBucket(presetBucket);
-    setSubcategory(presetBucket === 'play' ? 'play_interest' : 'work_meaning');
+    setSubcategory(presetBucket === 'play' ? 'play_interest' : 'work_money');
     setTitle('');
     setTaskSheetOpen(true);
   };
@@ -495,7 +493,7 @@ export function TodayView({
             <button
               type="button"
               onClick={() => openTaskSheet('play')}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#FFF7ED] text-[#EA580C] text-xs font-semibold active:scale-[0.97]"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#FFFBE6] text-[#E5B428] text-xs font-semibold active:scale-[0.97]"
             >
               + 玩
             </button>
@@ -520,7 +518,6 @@ export function TodayView({
             {todayTasks.map((task) => {
               const tag = QUICK_TAG_MAP[task.subcategory];
               const isPlay = task.bucket === 'play';
-              const isExpanded = expandedTaskId === task.id;
               const steps = task.steps ?? [];
               const stepsDone = steps.filter((s) => s.done).length;
 
@@ -551,15 +548,20 @@ export function TodayView({
                         e.stopPropagation();
                         const nextDone = !task.done;
                         onUpdateTask(task.id, { done: nextDone });
-                        if (nextDone) setExpandedTaskId(task.id);
+                        if (nextDone) {
+                          onNotify?.('搞定了，要记一笔吗？', {
+                            label: '记录',
+                            action: () => openTraceSheet(task),
+                          });
+                        }
                       }}
                       className={`mt-0.5 w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-all active:scale-90 ${
                         task.done
                           ? isPlay
-                            ? 'bg-[#F97316] text-white'
+                            ? 'bg-[#E5B428] text-white'
                             : 'bg-[#10B981] text-white'
                           : isPlay
-                            ? 'border-2 border-[#FDBA74] bg-white'
+                            ? 'border-2 border-[#F3DF93] bg-white'
                             : 'border-2 border-[#D1D5DB] bg-white'
                       }`}
                       aria-label={task.done ? '取消完成' : '标记完成'}
@@ -579,44 +581,25 @@ export function TodayView({
                         <span
                           className="px-2 py-0.5 rounded-full text-[11px] font-semibold"
                           style={{
-                            backgroundColor: tag?.softBg ?? (isPlay ? '#FFF7ED' : '#F3F4F6'),
-                            color: tag?.color ?? (isPlay ? '#EA580C' : '#4B5563'),
+                            backgroundColor: tag?.softBg ?? (isPlay ? '#FFFBE6' : '#F3F4F6'),
+                            color: tag?.color ?? (isPlay ? '#E5B428' : '#4B5563'),
                           }}
                         >
                           {isPlay ? '玩' : '实事'}
                           {tag ? ` · ${tag.label}` : ''}
                         </span>
                         {steps.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setExpandedTaskId(isExpanded ? null : task.id);
-                            }}
-                            className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F3F4F6] text-[#4B5563] tabular-nums"
-                          >
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F3F4F6] text-[#4B5563] tabular-nums">
                             {stepsDone}/{steps.length}
-                          </button>
+                          </span>
                         )}
                       </div>
                     </div>
 
                     <div
                       onClick={(e) => e.stopPropagation()}
-                      className="flex items-center gap-0.5 shrink-0"
+                      className="flex items-center shrink-0"
                     >
-                      <button
-                        type="button"
-                        onClick={() => setExpandedTaskId(isExpanded ? null : task.id)}
-                        className={`p-1.5 rounded-full transition-colors ${
-                          isExpanded
-                            ? 'bg-[#EEF2FF] text-[#2563EB]'
-                            : 'text-[#CBD5E1] hover:text-[#4B5563]'
-                        }`}
-                        aria-label="归类或留痕"
-                      >
-                        <SlidersHorizontal className="w-3.5 h-3.5" />
-                      </button>
                       <ConfirmDeleteButton
                         onConfirm={() => onDeleteTask(task.id)}
                         size="md"
@@ -624,63 +607,6 @@ export function TodayView({
                       />
                     </div>
                   </div>
-
-                  <Accordion open={isExpanded}>
-                      <div className="mt-3.5 pt-3 border-t border-[#F3F4F6] space-y-3">
-                        <StepChecklist
-                          steps={steps}
-                          accentColor={isPlay ? '#F97316' : '#10B981'}
-                          onChange={(nextSteps) => onUpdateTask(task.id, { steps: nextSteps })}
-                        />
-                        <div className="pt-2 border-t border-[#F3F4F6] space-y-2">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-medium text-[#6B7280]">调整归类</span>
-                            <div className="flex items-center gap-2.5">
-                              <button
-                                type="button"
-                                onClick={() => openTraceSheet(task)}
-                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2563EB]"
-                              >
-                                <BookmarkPlus className="w-3.5 h-3.5" />
-                                记入厚度
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setExpandedTaskId(null)}
-                                className="text-[11px] text-[#9CA3AF]"
-                              >
-                                收起
-                              </button>
-                            </div>
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {QUICK_TAGS.map((tg) => {
-                              const active = task.subcategory === tg.subcategory;
-                              return (
-                                <button
-                                  key={tg.subcategory}
-                                  type="button"
-                                  onClick={() =>
-                                    onUpdateTask(task.id, {
-                                      bucket: tg.bucket,
-                                      subcategory: tg.subcategory,
-                                    })
-                                  }
-                                  style={
-                                    active
-                                      ? { backgroundColor: tg.color, color: '#FFFFFF' }
-                                      : { backgroundColor: tg.softBg, color: tg.color }
-                                  }
-                                  className="px-2.5 py-1 rounded-full text-xs font-medium active:scale-95"
-                                >
-                                  {tg.label}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </div>
-                  </Accordion>
                 </div>
               );
             })}
@@ -698,7 +624,7 @@ export function TodayView({
                     className="anim-pill-track absolute inset-y-0 left-0 w-1/2 rounded-full"
                     style={{
                       transform: `translateX(${bucket === 'play' ? 100 : 0}%)`,
-                      backgroundColor: bucket === 'play' ? '#F97316' : '#111827',
+                      backgroundColor: bucket === 'play' ? '#E5B428' : '#111827',
                     }}
                   />
                   {(['real', 'play'] as const).map((b) => (
@@ -707,7 +633,7 @@ export function TodayView({
                       type="button"
                       onClick={() => {
                         setBucket(b);
-                        setSubcategory(b === 'play' ? 'play_interest' : 'work_meaning');
+                        setSubcategory(b === 'play' ? 'play_interest' : 'work_money');
                       }}
                       className={`relative z-10 px-4 py-1.5 rounded-full text-xs font-semibold transition-colors duration-200 ${
                         bucket === b ? 'text-white' : 'text-[#6B7280]'
@@ -752,6 +678,31 @@ export function TodayView({
                   </button>
                 ))}
               </div>
+              {editingTask && (
+                <div className="pt-3 border-t border-[#F3F4F6] space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-[#6B7280]">子步骤</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target =
+                          tasks.find((t) => t.id === editingTask.id) ?? editingTask;
+                        setTaskSheetOpen(false);
+                        openTraceSheet(target);
+                      }}
+                      className="btn-press inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#EFF6FF] text-[#2563EB] text-xs font-semibold"
+                    >
+                      <BookmarkPlus className="w-3.5 h-3.5" />
+                      记录
+                    </button>
+                  </div>
+                  <StepChecklist
+                    steps={tasks.find((t) => t.id === editingTask.id)?.steps ?? []}
+                    accentColor={bucket === 'play' ? '#E5B428' : '#10B981'}
+                    onChange={(nextSteps) => onUpdateTask(editingTask.id, { steps: nextSteps })}
+                  />
+                </div>
+              )}
               <div className="flex items-center gap-2">
                 {editingTask && (
                   <ConfirmDeleteButton
@@ -765,7 +716,7 @@ export function TodayView({
                 )}
                 <button
                   type="submit"
-                  style={{ backgroundColor: bucket === 'play' ? '#F97316' : '#111827' }}
+                  style={{ backgroundColor: bucket === 'play' ? '#E5B428' : '#111827' }}
                   className="btn-press flex-1 py-3 rounded-2xl text-white text-sm font-semibold"
                 >
                   {editingTask ? '保存' : bucket === 'play' ? '认真去玩' : '加入今天'}
@@ -879,7 +830,7 @@ export function TodayView({
       {/* Bottom Sheet: Confirm Trace Tag before saving */}
       <BottomSheet open={Boolean(traceTask)} onClose={() => setTraceTask(null)}>
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-[#111827]">确认厚度标签</h3>
+              <h3 className="text-base font-semibold text-[#111827]">记录一笔</h3>
               <button
                 type="button"
                 onClick={() => setTraceTask(null)}

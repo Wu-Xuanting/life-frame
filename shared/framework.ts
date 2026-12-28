@@ -26,18 +26,18 @@ export const TODO_KINDS: Array<{
   softBg: string;
 }> = [
   {
-    id: 'task',
-    label: '事项',
-    placeholder: '写一件以后要放进「今天」的事',
-    color: '#111827',
-    softBg: '#F3F4F6',
-  },
-  {
     id: 'wish',
     label: '想做的',
     placeholder: '写一件期待发生的事',
-    color: '#7C3AED',
-    softBg: '#F5F3FF',
+    color: '#C86485',
+    softBg: '#FCF2F5',
+  },
+  {
+    id: 'task',
+    label: '事项',
+    placeholder: '写一件以后要放进「今天」的事',
+    color: '#2563EB',
+    softBg: '#EFF6FF',
   },
 ];
 
@@ -61,7 +61,7 @@ export interface BucketMeta {
 
 export const BUCKETS: Record<BucketId, BucketMeta> = {
   real: { id: 'real', label: '实事', desc: '工作、生活', color: '#2563EB', softBg: '#EFF6FF' },
-  play: { id: 'play', label: '玩', desc: '兴趣、恋爱', color: '#EA580C', softBg: '#FFF7ED' },
+  play: { id: 'play', label: '玩', desc: '兴趣、恋爱', color: '#E5B428', softBg: '#FFFBE6' },
   sleep: { id: 'sleep', label: '睡觉', desc: '守住休息底线', color: '#4F46E5', softBg: '#EEF2FF' },
 };
 
@@ -79,7 +79,7 @@ export const QUICK_TAGS: QuickTagMeta[] = [
   { bucket: 'real', subcategory: 'work_anxiety', label: '焦虑税', color: '#D97706', softBg: '#FFFBEB' },
   { bucket: 'real', subcategory: 'life_growth', label: '成长', color: '#059669', softBg: '#ECFDF5' },
   { bucket: 'real', subcategory: 'life_health', label: '健康', color: '#0D9488', softBg: '#F0FDFA' },
-  { bucket: 'play', subcategory: 'play_interest', label: '兴趣', color: '#EA580C', softBg: '#FFF7ED' },
+  { bucket: 'play', subcategory: 'play_interest', label: '兴趣', color: '#E06D53', softBg: '#FDF1EE' },
   { bucket: 'play', subcategory: 'play_love', label: '恋爱', color: '#E11D48', softBg: '#FFF1F2' },
   { bucket: 'play', subcategory: 'life_social', label: '社交', color: '#7C3AED', softBg: '#F5F3FF' },
 ];
@@ -141,8 +141,8 @@ export const THICKNESS_TYPES: Array<{
     id: 'explore',
     label: '探索',
     wishPlaceholder: '想探一家评分很怪的小店 / 试试新东西',
-    color: '#EA580C',
-    softBg: '#FFF7ED',
+    color: '#E07B39',
+    softBg: '#FDF3EC',
   },
   {
     id: 'immerse',
@@ -195,7 +195,7 @@ export const LONG_TERM_DIMS: Array<{ id: LongTermDimId; label: string }> = [
 export const ANCHOR_COLORS: Array<{ id: string; hex: string; softBg: string }> = [
   { id: 'indigo', hex: '#6366F1', softBg: '#EEF2FF' },
   { id: 'teal', hex: '#14B8A6', softBg: '#F0FDFA' },
-  { id: 'orange', hex: '#F97316', softBg: '#FFF4ED' },
+  { id: 'orange', hex: '#E5B428', softBg: '#FFFBE6' },
   { id: 'blue', hex: '#2563EB', softBg: '#EFF6FF' },
   { id: 'emerald', hex: '#059669', softBg: '#ECFDF5' },
   { id: 'rose', hex: '#E11D48', softBg: '#FFF1F2' },

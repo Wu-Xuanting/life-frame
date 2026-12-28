@@ -137,7 +137,7 @@ export function TraceView({
   const [taskSheetOpen, setTaskSheetOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<RealTask | null>(null);
   const [bfBucket, setBfBucket] = useState<BucketId>('real');
-  const [bfSub, setBfSub] = useState<SubcategoryId>('work_meaning');
+  const [bfSub, setBfSub] = useState<SubcategoryId>('work_money');
   const [bfDate, setBfDate] = useState(() => shiftDateKey(today, -1));
   const [bfTitle, setBfTitle] = useState('');
   const [traceTask, setTraceTask] = useState<RealTask | null>(null);
@@ -794,7 +794,7 @@ export function TraceView({
                   className={`btn-press px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap ${
                     taskFilter === f.id
                       ? f.id === 'play'
-                        ? 'bg-[#F97316] text-white'
+                        ? 'bg-[#E5B428] text-white'
                         : 'bg-[#111827] text-white'
                       : 'bg-white text-[#4B5563]'
                   }`}
@@ -808,7 +808,7 @@ export function TraceView({
               onClick={() => {
                 setEditingTask(null);
                 setBfBucket(taskFilter === 'play' ? 'play' : 'real');
-                setBfSub(taskFilter === 'play' ? 'play_interest' : 'work_meaning');
+                setBfSub(taskFilter === 'play' ? 'play_interest' : 'work_money');
                 setBfDate(shiftDateKey(today, -1));
                 setBfTitle('');
                 setTaskSheetOpen(true);
@@ -858,7 +858,7 @@ export function TraceView({
                             className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-all active:scale-90 ${
                               t.done
                                 ? t.bucket === 'play'
-                                  ? 'bg-[#F97316] text-white'
+                                  ? 'bg-[#E5B428] text-white'
                                   : 'bg-[#10B981] text-white'
                                 : 'border-2 border-[#D1D5DB]'
                             }`}
@@ -933,7 +933,7 @@ export function TraceView({
                                 className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
                                   t.done
                                     ? t.bucket === 'play'
-                                      ? 'bg-[#F97316] text-white'
+                                      ? 'bg-[#E5B428] text-white'
                                       : 'bg-[#10B981] text-white'
                                     : 'border-2 border-[#D1D5DB]'
                                 }`}
@@ -1430,7 +1430,7 @@ export function TraceView({
                     className="anim-pill-track absolute inset-y-0 left-0 w-1/2 rounded-full"
                     style={{
                       transform: `translateX(${bfBucket === 'play' ? 100 : 0}%)`,
-                      backgroundColor: bfBucket === 'play' ? '#F97316' : '#111827',
+                      backgroundColor: bfBucket === 'play' ? '#E5B428' : '#111827',
                     }}
                   />
                   {(['real', 'play'] as const).map((b) => (
@@ -1439,7 +1439,7 @@ export function TraceView({
                       type="button"
                       onClick={() => {
                         setBfBucket(b);
-                        setBfSub(b === 'play' ? 'play_interest' : 'work_meaning');
+                        setBfSub(b === 'play' ? 'play_interest' : 'work_money');
                       }}
                       className={`relative z-10 px-4 py-1.5 rounded-full text-xs font-semibold transition-colors duration-200 ${
                         bfBucket === b ? 'text-white' : 'text-[#6B7280]'
@@ -1505,7 +1505,7 @@ export function TraceView({
                 )}
                 <button
                   type="submit"
-                  style={{ backgroundColor: bfBucket === 'play' ? '#F97316' : '#111827' }}
+                  style={{ backgroundColor: bfBucket === 'play' ? '#E5B428' : '#111827' }}
                   className="btn-press flex-1 py-3 rounded-2xl text-white text-sm font-semibold"
                 >
                   {editingTask ? '保存' : '补记为已完成'}

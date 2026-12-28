@@ -70,7 +70,7 @@ export function StepChecklist({
         </div>
       ))}
 
-      <div className="flex items-center gap-1.5 pt-1">
+      <div className="flex items-center gap-1.5 pt-1 pb-0.5 px-0.5">
         <input
           type="text"
           value={draft}
@@ -82,7 +82,7 @@ export function StepChecklist({
             }
           }}
           placeholder={placeholder}
-          className="flex-1 rounded-xl bg-[#F4F5F7] px-2.5 py-1.5 text-xs text-[#111827] placeholder:text-[#9CA3AF] outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+          className="flex-1 rounded-xl bg-[#F4F5F7] px-2.5 py-1.5 text-xs text-[#111827] placeholder:text-[#9CA3AF] outline-none focus:ring-2 focus:ring-inset focus:ring-[#2563EB]/25"
         />
         <button
           type="button"

@@ -484,6 +484,7 @@ export function App() {
             onSaveAnchor={handleSaveAnchor}
             onArchiveAnchor={handleArchiveAnchor}
             onSaveTaskToTrace={handleSaveTaskToTrace}
+            onNotify={showToast}
             onReorderAnchors={(ids) => void handleReorder('anchors', ids)}
             onReorderTasks={(ids) => void handleReorder('tasks', ids)}
           />

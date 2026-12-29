@@ -93,11 +93,16 @@ async function httpRequest(
   body?: string,
 ): Promise<HttpResp> {
   if (Capacitor.isNativePlatform()) {
+    const ct = Object.entries(headers).find(([k]) => k.toLowerCase() === 'content-type')?.[1] ?? '';
+    const data =
+      body !== undefined && ct.toLowerCase().includes('application/json')
+        ? (JSON.parse(body) as unknown)
+        : body;
     const res = await CapacitorHttp.request({
       method,
       url,
       headers,
-      data: body,
+      data,
       responseType: 'text',
       connectTimeout: 15_000,
       readTimeout: 20_000,
@@ -105,6 +110,17 @@ async function httpRequest(
     const text =
       typeof res.data === 'string' ? res.data : res.data !== undefined ? JSON.stringify(res.data) : '';
     return { status: res.status, text };
+  }
+
+  if (!Capacitor.isNativePlatform() && url.includes('/dav/')) {
+    const proxyRes = await fetch('/api/webdav-proxy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ method, url, headers, data: body }),
+    });
+    if (proxyRes.ok) {
+      return (await proxyRes.json()) as HttpResp;
+    }
   }
 
   const controller = new AbortController();
@@ -124,17 +140,22 @@ async function httpRequest(
 
 function parseEnvelope(raw: string): CloudEnvelope | null {
   try {
-    const parsed = JSON.parse(raw) as Partial<CloudEnvelope> & Partial<AppStatePayload>;
-    if (parsed && parsed.state && typeof parsed.updatedAt === 'string') {
-      return parsed as CloudEnvelope;
+    let parsed: unknown = JSON.parse(raw);
+    // Unwrap double-encoded JSON strings uploaded by older CapacitorHttp builds
+    for (let i = 0; i < 2 && typeof parsed === 'string'; i++) {
+      parsed = JSON.parse(parsed);
+    }
+    const obj = parsed as Partial<CloudEnvelope> & Partial<AppStatePayload>;
+    if (obj && obj.state && typeof obj.updatedAt === 'string') {
+      return obj as CloudEnvelope;
     }
     // Accept raw AppStatePayload backups as well
-    if (parsed && Array.isArray(parsed.anchors)) {
+    if (obj && Array.isArray(obj.anchors)) {
       return {
         app: 'liframe',
         version: 1,
-        updatedAt: parsed.serverTime ?? new Date(0).toISOString(),
-        state: parsed as AppStatePayload,
+        updatedAt: obj.serverTime ?? new Date(0).toISOString(),
+        state: obj as AppStatePayload,
       };
     }
     return null;
@@ -245,7 +266,10 @@ export async function pullFromCloud(
     const fileContent = parsed.files?.[GIST_FILENAME]?.content;
     if (!fileContent) return { envelope: null, config: cfg };
     const env = parseEnvelope(fileContent);
-    if (!env) throw new Error('云端备份内容格式无效');
+    if (!env) {
+      const preview = fileContent.trim().slice(0, 120).replace(/\s+/g, ' ');
+      throw new Error(`云端备份内容格式无效（Gist，长度 ${fileContent.length}）：${preview || '(空)'}`);
+    }
     return { envelope: env, config: cfg };
   }
 
@@ -261,6 +285,9 @@ export async function pullFromCloud(
     throw new Error(`WebDAV 拉取失败（HTTP ${res.status}）`);
   }
   const env = parseEnvelope(res.text);
-  if (!env) throw new Error('云端备份内容格式无效');
+  if (!env) {
+    const preview = res.text.trim().slice(0, 120).replace(/\s+/g, ' ');
+    throw new Error(`云端备份内容格式无效（HTTP ${res.status}，长度 ${res.text.length}）：${preview || '(空)'}`);
+  }
   return { envelope: env, config: cfg };
 }

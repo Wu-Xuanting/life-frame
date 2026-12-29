@@ -1,4 +1,4 @@
-const CACHE_NAME = 'life-frame-shell-v1';
+const CACHE_NAME = 'life-frame-shell-v2';
 const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -23,6 +23,11 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || req.url.includes('/api/')) return;
+  try {
+    if (new URL(req.url).origin !== self.location.origin) return;
+  } catch {
+    return;
+  }
   event.respondWith(
     fetch(req)
       .then((res) => {

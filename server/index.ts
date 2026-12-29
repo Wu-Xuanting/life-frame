@@ -279,6 +279,32 @@ app.delete('/api/traces/:id', (c) => {
 });
 
 // Generic reorder endpoint (anchors | tasks | wishes | traces)
+app.post('/api/webdav-proxy', async (c) => {
+  const body = (await c.req.json()) as {
+    method: 'GET' | 'PUT';
+    url: string;
+    headers?: Record<string, string>;
+    data?: string;
+  };
+  if (!body.url || !/^https?:\/\//i.test(body.url)) {
+    return c.json({ error: 'Invalid URL' }, 400);
+  }
+  if (body.method !== 'GET' && body.method !== 'PUT') {
+    return c.json({ error: 'Unsupported method' }, 400);
+  }
+  try {
+    const res = await fetch(body.url, {
+      method: body.method,
+      headers: body.headers,
+      body: body.method === 'PUT' ? body.data : undefined,
+    });
+    const text = await res.text();
+    return c.json({ status: res.status, text });
+  } catch (err) {
+    return c.json({ status: 0, text: err instanceof Error ? err.message : 'Network error' }, 502);
+  }
+});
+
 app.post('/api/reorder', async (c) => {
   const body = (await c.req.json()) as {
     table: 'anchors' | 'tasks' | 'wishes' | 'traces';

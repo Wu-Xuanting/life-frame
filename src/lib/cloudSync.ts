@@ -1,0 +1,266 @@
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import type { AppStatePayload } from '@shared/framework';
+
+export type CloudSyncMode = 'webdav' | 'gist';
+
+export interface CloudSyncConfig {
+  mode: CloudSyncMode;
+  // WebDAV
+  webdavUrl: string;
+  webdavUser: string;
+  webdavPass: string;
+  // GitHub Gist
+  gistToken: string;
+  gistId: string;
+  // Metadata
+  lastSyncedAt: string;
+  lastModifiedAt: string;
+}
+
+interface CloudEnvelope {
+  app: 'liframe';
+  version: 1;
+  updatedAt: string;
+  state: AppStatePayload;
+}
+
+const CONFIG_KEY = 'life_frame_cloud_sync_v1';
+const GIST_FILENAME = 'liframe-backup.json';
+
+const DEFAULT_CONFIG: CloudSyncConfig = {
+  mode: 'webdav',
+  webdavUrl: '',
+  webdavUser: '',
+  webdavPass: '',
+  gistToken: '',
+  gistId: '',
+  lastSyncedAt: '',
+  lastModifiedAt: '',
+};
+
+export function loadCloudConfig(): CloudSyncConfig {
+  try {
+    const raw = localStorage.getItem(CONFIG_KEY);
+    if (!raw) return { ...DEFAULT_CONFIG };
+    const parsed = JSON.parse(raw) as Partial<CloudSyncConfig>;
+    return {
+      ...DEFAULT_CONFIG,
+      ...parsed,
+      mode: parsed.mode === 'gist' ? 'gist' : 'webdav',
+    };
+  } catch {
+    return { ...DEFAULT_CONFIG };
+  }
+}
+
+export function saveCloudConfig(patch: Partial<CloudSyncConfig>): CloudSyncConfig {
+  const next = { ...loadCloudConfig(), ...patch };
+  try {
+    localStorage.setItem(CONFIG_KEY, JSON.stringify(next));
+  } catch {
+    // ignore quota
+  }
+  return next;
+}
+
+export function markLocalModified() {
+  saveCloudConfig({ lastModifiedAt: new Date().toISOString() });
+}
+
+export function isCloudConfigured(cfg: CloudSyncConfig): boolean {
+  if (cfg.mode === 'gist') {
+    return Boolean(cfg.gistToken.trim());
+  }
+  return Boolean(cfg.webdavUrl.trim());
+}
+
+function encodeBasic(user: string, pass: string): string {
+  const bytes = new TextEncoder().encode(`${user}:${pass}`);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+interface HttpResp {
+  status: number;
+  text: string;
+}
+
+async function httpRequest(
+  method: 'GET' | 'PUT' | 'POST' | 'PATCH',
+  url: string,
+  headers: Record<string, string>,
+  body?: string,
+): Promise<HttpResp> {
+  if (Capacitor.isNativePlatform()) {
+    const res = await CapacitorHttp.request({
+      method,
+      url,
+      headers,
+      data: body,
+      responseType: 'text',
+      connectTimeout: 15_000,
+      readTimeout: 20_000,
+    });
+    const text =
+      typeof res.data === 'string' ? res.data : res.data !== undefined ? JSON.stringify(res.data) : '';
+    return { status: res.status, text };
+  }
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 20_000);
+  try {
+    const res = await fetch(url, {
+      method,
+      headers,
+      body,
+      signal: controller.signal,
+    });
+    return { status: res.status, text: await res.text() };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+function parseEnvelope(raw: string): CloudEnvelope | null {
+  try {
+    const parsed = JSON.parse(raw) as Partial<CloudEnvelope> & Partial<AppStatePayload>;
+    if (parsed && parsed.state && typeof parsed.updatedAt === 'string') {
+      return parsed as CloudEnvelope;
+    }
+    // Accept raw AppStatePayload backups as well
+    if (parsed && Array.isArray(parsed.anchors)) {
+      return {
+        app: 'liframe',
+        version: 1,
+        updatedAt: parsed.serverTime ?? new Date(0).toISOString(),
+        state: parsed as AppStatePayload,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeWebDavUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.endsWith('/')) return `${trimmed}${GIST_FILENAME}`;
+  return trimmed;
+}
+
+export async function pushToCloud(
+  state: AppStatePayload,
+  cfgInput?: CloudSyncConfig,
+): Promise<{ updatedAt: string; config: CloudSyncConfig }> {
+  const cfg = cfgInput ?? loadCloudConfig();
+  const updatedAt = new Date().toISOString();
+  const payload = JSON.stringify(
+    { app: 'liframe', version: 1, updatedAt, state } satisfies CloudEnvelope,
+    null,
+    2,
+  );
+
+  if (cfg.mode === 'gist') {
+    const token = cfg.gistToken.trim();
+    if (!token) throw new Error('请先填写 GitHub Token（需要 gist 权限）');
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'Content-Type': 'application/json',
+    };
+    const gistId = cfg.gistId.trim();
+    const body = JSON.stringify({
+      description: 'Liframe cloud backup (auto-managed)',
+      public: false,
+      files: { [GIST_FILENAME]: { content: payload } },
+    });
+    const res = gistId
+      ? await httpRequest('PATCH', `https://api.github.com/gists/${gistId}`, headers, body)
+      : await httpRequest('POST', 'https://api.github.com/gists', headers, body);
+    if (res.status < 200 || res.status >= 300) {
+      throw new Error(`GitHub Gist 上传失败（HTTP ${res.status}）`);
+    }
+    let nextGistId = gistId;
+    if (!nextGistId) {
+      try {
+        const created = JSON.parse(res.text) as { id?: string };
+        if (created.id) nextGistId = created.id;
+      } catch {
+        // ignore
+      }
+    }
+    const nextCfg = saveCloudConfig({
+      ...cfg,
+      gistId: nextGistId,
+      lastSyncedAt: updatedAt,
+      lastModifiedAt: updatedAt,
+    });
+    return { updatedAt, config: nextCfg };
+  }
+
+  // WebDAV
+  const url = normalizeWebDavUrl(cfg.webdavUrl);
+  if (!url) throw new Error('请先填写 WebDAV 文件地址');
+  const headers: Record<string, string> = { 'Content-Type': 'application/json; charset=utf-8' };
+  if (cfg.webdavUser.trim() || cfg.webdavPass) {
+    headers.Authorization = `Basic ${encodeBasic(cfg.webdavUser.trim(), cfg.webdavPass)}`;
+  }
+  const res = await httpRequest('PUT', url, headers, payload);
+  if (res.status < 200 || res.status >= 300) {
+    throw new Error(`WebDAV 上传失败（HTTP ${res.status}），请确认目录已创建且账号密码正确`);
+  }
+  const nextCfg = saveCloudConfig({
+    ...cfg,
+    webdavUrl: url,
+    lastSyncedAt: updatedAt,
+    lastModifiedAt: updatedAt,
+  });
+  return { updatedAt, config: nextCfg };
+}
+
+export async function pullFromCloud(
+  cfgInput?: CloudSyncConfig,
+): Promise<{ envelope: CloudEnvelope | null; config: CloudSyncConfig }> {
+  const cfg = cfgInput ?? loadCloudConfig();
+
+  if (cfg.mode === 'gist') {
+    const token = cfg.gistToken.trim();
+    const gistId = cfg.gistId.trim();
+    if (!token) throw new Error('请先填写 GitHub Token');
+    if (!gistId) return { envelope: null, config: cfg };
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+    };
+    const res = await httpRequest('GET', `https://api.github.com/gists/${gistId}`, headers);
+    if (res.status === 404) return { envelope: null, config: cfg };
+    if (res.status < 200 || res.status >= 300) {
+      throw new Error(`GitHub Gist 拉取失败（HTTP ${res.status}）`);
+    }
+    const parsed = JSON.parse(res.text) as {
+      files?: Record<string, { content?: string }>;
+    };
+    const fileContent = parsed.files?.[GIST_FILENAME]?.content;
+    if (!fileContent) return { envelope: null, config: cfg };
+    const env = parseEnvelope(fileContent);
+    if (!env) throw new Error('云端备份内容格式无效');
+    return { envelope: env, config: cfg };
+  }
+
+  const url = normalizeWebDavUrl(cfg.webdavUrl);
+  if (!url) throw new Error('请先填写 WebDAV 文件地址');
+  const headers: Record<string, string> = {};
+  if (cfg.webdavUser.trim() || cfg.webdavPass) {
+    headers.Authorization = `Basic ${encodeBasic(cfg.webdavUser.trim(), cfg.webdavPass)}`;
+  }
+  const res = await httpRequest('GET', url, headers);
+  if (res.status === 404) return { envelope: null, config: cfg };
+  if (res.status < 200 || res.status >= 300) {
+    throw new Error(`WebDAV 拉取失败（HTTP ${res.status}）`);
+  }
+  const env = parseEnvelope(res.text);
+  if (!env) throw new Error('云端备份内容格式无效');
+  return { envelope: env, config: cfg };
+}

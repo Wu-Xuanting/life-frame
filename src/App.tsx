@@ -15,6 +15,7 @@ import {
   loadCachedState,
   saveCachedState,
 } from '@/lib/api';
+import { markLocalModified } from '@/lib/cloudSync';
 import { todayKey, uid } from '@/lib/dates';
 import { TodayView } from '@/components/TodayView';
 import { ThicknessView } from '@/components/ThicknessView';
@@ -86,6 +87,7 @@ export function App() {
       saveCachedState(next);
       return next;
     });
+    markLocalModified();
   }, []);
 
   const syncFromServer = useCallback(async () => {
@@ -529,6 +531,8 @@ export function App() {
             onSyncNow={() => void syncFromServer()}
             onExportJson={handleExportJson}
             onImportJson={handleImportJson}
+            fullState={state}
+            onToast={showToast}
           />
         )}
         </div>

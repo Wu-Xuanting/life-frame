@@ -1,9 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Check,
+  Cloud,
   Download,
   Upload,
-  RefreshCw,
   Plus,
   ExternalLink,
   X,
@@ -40,6 +40,7 @@ import {
 import { DateChipPicker } from '@/components/DateChipPicker';
 import { ConfirmDeleteButton } from '@/components/ConfirmDeleteButton';
 import { TraceConfirmSheet } from '@/components/TraceConfirmSheet';
+import { CloudSyncSheet } from '@/components/CloudSyncSheet';
 import { Accordion } from '@/components/Accordion';
 import { BottomSheet } from '@/components/BottomSheet';
 import { loadUiPrefs, saveUiPrefs, type TimeRangeFilter } from '@/lib/uiState';
@@ -73,6 +74,8 @@ interface TraceViewProps {
   onSyncNow: () => void;
   onExportJson: () => void;
   onImportJson: (payload: Partial<AppStatePayload>) => void;
+  fullState: AppStatePayload;
+  onToast: (msg: string) => void;
 }
 
 export function TraceView({
@@ -95,9 +98,10 @@ export function TraceView({
   onReorderAnchors,
   onReorderTasks,
   onReorderTraces,
-  onSyncNow,
   onExportJson,
   onImportJson,
+  fullState,
+  onToast,
 }: TraceViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const currentMonth = today.slice(0, 7);
@@ -141,6 +145,7 @@ export function TraceView({
   const [bfDate, setBfDate] = useState(() => shiftDateKey(today, -1));
   const [bfTitle, setBfTitle] = useState('');
   const [traceTask, setTraceTask] = useState<RealTask | null>(null);
+  const [cloudSheetOpen, setCloudSheetOpen] = useState(false);
 
   const activeAnchors = useMemo(() => anchors.filter((a) => a.active), [anchors]);
   const archivedAnchors = useMemo(() => anchors.filter((a) => !a.active), [anchors]);
@@ -1299,11 +1304,19 @@ export function TraceView({
       <div className="flex items-center gap-2 pt-2">
         <button
           type="button"
-          onClick={onSyncNow}
+          onClick={() => setCloudSheetOpen(true)}
           className="widget-card btn-press flex-1 py-2.5 flex items-center justify-center gap-1.5 text-xs font-semibold text-[#374151]"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
-          {syncStatus === 'synced' ? '已同步' : syncStatus === 'syncing' ? '同步中' : '离线'}
+          <Cloud
+            className={`w-3.5 h-3.5 ${
+              syncStatus === 'syncing'
+                ? 'text-[#2563EB] animate-pulse'
+                : syncStatus === 'offline'
+                  ? 'text-[#9CA3AF]'
+                  : 'text-[#2563EB]'
+            }`}
+          />
+          {syncStatus === 'syncing' ? '同步中' : '云同步'}
         </button>
         <button
           type="button"
@@ -1517,6 +1530,15 @@ export function TraceView({
         task={traceTask}
         onClose={() => setTraceTask(null)}
         onConfirm={onSaveTaskToTrace}
+      />
+      <CloudSyncSheet
+        open={cloudSheetOpen}
+        onClose={() => setCloudSheetOpen(false)}
+        state={fullState}
+        onApplyRemote={async (remoteState) => {
+          onImportJson(remoteState);
+        }}
+        onToast={onToast}
       />
     </div>
   );

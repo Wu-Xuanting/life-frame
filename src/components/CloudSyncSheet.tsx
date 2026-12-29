@@ -8,6 +8,7 @@ import {
   pullFromCloud,
   pushToCloud,
   saveCloudConfig,
+  smartAutoSync,
   type CloudSyncConfig,
   type CloudSyncMode,
 } from '@/lib/cloudSync';
@@ -69,31 +70,19 @@ export function CloudSyncSheet({
     setBusy('sync');
     setError('');
     try {
-      const { envelope } = await pullFromCloud(saved);
-      const localTs = saved.lastModifiedAt ? Date.parse(saved.lastModifiedAt) : 0;
-      const remoteTs = envelope?.updatedAt ? Date.parse(envelope.updatedAt) : 0;
-
-      if (!envelope) {
-        const res = await pushToCloud(state, saved);
-        setCfg(res.config);
-        onToast('云端为空，已首次上传');
-      } else if (remoteTs > localTs + 1000) {
-        await onApplyRemote(envelope.state, envelope.updatedAt);
-        const nextCfg = saveCloudConfig({
-          ...saved,
-          lastSyncedAt: envelope.updatedAt,
-          lastModifiedAt: envelope.updatedAt,
-        });
-        setCfg(nextCfg);
-        onToast('已从云端拉取最新数据');
-      } else if (localTs > remoteTs + 1000) {
-        const res = await pushToCloud(state, saved);
-        setCfg(res.config);
+      const res = await smartAutoSync(state, saved);
+      if (res.changedLocal) {
+        await onApplyRemote(res.state, res.config.lastSyncedAt);
+      }
+      setCfg(res.config);
+      if (res.changedLocal && res.pushed) {
+        onToast('已双向合并并同步');
+      } else if (res.changedLocal) {
+        onToast('已合并云端最新改动');
+      } else if (res.pushed) {
         onToast('已将本地改动上传云端');
       } else {
-        const nextCfg = saveCloudConfig({ ...saved, lastSyncedAt: new Date().toISOString() });
-        setCfg(nextCfg);
-        onToast('云端与本地已是最新');
+        onToast('已是最新');
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : '同步失败');
@@ -225,7 +214,7 @@ export function CloudSyncSheet({
             className="w-full rounded-2xl bg-[#F4F5F7] px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#2563EB]/25"
           />
           <p className="text-[11px] text-[#6B7280] leading-relaxed px-1">
-            推荐坚果云免费版（国内直连稳定）。先在网盘建好 `Liframe` 文件夹，手机和电脑填同一组配置即可同步。
+            配置一次后全自动按条合并同步（启动/切回前台/改动 2.5 秒后自动触发），两边同时写也不会互相覆盖。
           </p>
         </div>
       ) : (

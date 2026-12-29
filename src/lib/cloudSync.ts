@@ -1,5 +1,12 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import type { AppStatePayload } from '@shared/framework';
+import {
+  emptySyncMeta,
+  loadSyncMeta,
+  mergeStates,
+  saveSyncMeta,
+  type SyncMeta,
+} from '@/lib/mergeSync';
 
 export type CloudSyncMode = 'webdav' | 'gist';
 
@@ -19,8 +26,9 @@ export interface CloudSyncConfig {
 
 interface CloudEnvelope {
   app: 'liframe';
-  version: 1;
+  version: 2 | 1;
   updatedAt: string;
+  meta?: SyncMeta;
   state: AppStatePayload;
 }
 
@@ -174,11 +182,13 @@ function normalizeWebDavUrl(raw: string): string {
 export async function pushToCloud(
   state: AppStatePayload,
   cfgInput?: CloudSyncConfig,
+  metaInput?: SyncMeta,
 ): Promise<{ updatedAt: string; config: CloudSyncConfig }> {
   const cfg = cfgInput ?? loadCloudConfig();
+  const meta = metaInput ?? loadSyncMeta();
   const updatedAt = new Date().toISOString();
   const payload = JSON.stringify(
-    { app: 'liframe', version: 1, updatedAt, state } satisfies CloudEnvelope,
+    { app: 'liframe', version: 2, updatedAt, meta, state } satisfies CloudEnvelope,
     null,
     2,
   );
@@ -290,4 +300,58 @@ export async function pullFromCloud(
     throw new Error(`云端备份内容格式无效（HTTP ${res.status}，长度 ${res.text.length}）：${preview || '(空)'}`);
   }
   return { envelope: env, config: cfg };
+}
+
+export interface AutoSyncResult {
+  state: AppStatePayload;
+  changedLocal: boolean;
+  pushed: boolean;
+  config: CloudSyncConfig;
+}
+
+/**
+ * Item-level smart bidirectional sync:
+ * Pull remote -> merge per item using updatedAt & tombstones -> push if remote lacked anything.
+ */
+export async function smartAutoSync(
+  localState: AppStatePayload,
+  cfgInput?: CloudSyncConfig,
+): Promise<AutoSyncResult> {
+  const cfg = cfgInput ?? loadCloudConfig();
+  const { envelope } = await pullFromCloud(cfg);
+  const localMeta = loadSyncMeta();
+
+  if (!envelope) {
+    const res = await pushToCloud(localState, cfg, localMeta);
+    return {
+      state: localState,
+      changedLocal: false,
+      pushed: true,
+      config: res.config,
+    };
+  }
+
+  const remoteMeta = envelope.meta ?? emptySyncMeta();
+  const merged = mergeStates(localState, localMeta, envelope.state, remoteMeta);
+  const savedMeta = saveSyncMeta(merged.meta);
+
+  // Push if anything changed for remote OR remote was still on legacy envelope v1 (no meta)
+  if (merged.changedRemote || !envelope.meta) {
+    const res = await pushToCloud(merged.state, cfg, savedMeta);
+    return {
+      state: merged.state,
+      changedLocal: merged.changedLocal,
+      pushed: true,
+      config: res.config,
+    };
+  }
+
+  const now = new Date().toISOString();
+  const nextCfg = saveCloudConfig({ ...cfg, lastSyncedAt: now });
+  return {
+    state: merged.state,
+    changedLocal: merged.changedLocal,
+    pushed: false,
+    config: nextCfg,
+  };
 }

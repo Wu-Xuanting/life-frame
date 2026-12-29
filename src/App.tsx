@@ -15,7 +15,18 @@ import {
   loadCachedState,
   saveCachedState,
 } from '@/lib/api';
-import { markLocalModified } from '@/lib/cloudSync';
+import {
+  isCloudConfigured,
+  loadCloudConfig,
+  markLocalModified,
+  smartAutoSync,
+} from '@/lib/cloudSync';
+import {
+  anchorLogKey,
+  recordDelete,
+  recordUpsert,
+  recordUpsertMany,
+} from '@/lib/mergeSync';
 import { todayKey, uid } from '@/lib/dates';
 import { TodayView } from '@/components/TodayView';
 import { ThicknessView } from '@/components/ThicknessView';
@@ -56,6 +67,42 @@ export function App() {
   const [syncStatus, setSyncStatus] = useState<'synced' | 'syncing' | 'offline'>('syncing');
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const stateRef = useRef<AppStatePayload>(state);
+  stateRef.current = state;
+  const autoSyncTimerRef = useRef<number | null>(null);
+  const autoSyncInFlightRef = useRef(false);
+
+  const runCloudAutoSync = useCallback(async () => {
+    const cfg = loadCloudConfig();
+    if (!isCloudConfigured(cfg) || autoSyncInFlightRef.current) return;
+    autoSyncInFlightRef.current = true;
+    setSyncStatus('syncing');
+    try {
+      const res = await smartAutoSync(stateRef.current, cfg);
+      if (res.changedLocal) {
+        const merged = await api.importState(res.state);
+        clearPendingOps();
+        setState(merged);
+        saveCachedState(merged);
+      }
+      setSyncStatus('synced');
+    } catch {
+      setSyncStatus('offline');
+    } finally {
+      autoSyncInFlightRef.current = false;
+    }
+  }, []);
+
+  const scheduleCloudAutoSync = useCallback(() => {
+    if (!isCloudConfigured(loadCloudConfig())) return;
+    if (autoSyncTimerRef.current !== null) {
+      window.clearTimeout(autoSyncTimerRef.current);
+    }
+    autoSyncTimerRef.current = window.setTimeout(() => {
+      autoSyncTimerRef.current = null;
+      void runCloudAutoSync();
+    }, 2500);
+  }, [runCloudAutoSync]);
 
   useEffect(() => {
     const checkDate = () => {
@@ -108,11 +155,20 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    void syncFromServer();
-    const onOnline = () => void syncFromServer();
+    void syncFromServer().then(() => void runCloudAutoSync());
+    const onOnline = () => void syncFromServer().then(() => void runCloudAutoSync());
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        void runCloudAutoSync();
+      }
+    };
     window.addEventListener('online', onOnline);
-    return () => window.removeEventListener('online', onOnline);
-  }, [syncFromServer]);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [syncFromServer, runCloudAutoSync]);
 
   const mutateWithQueue = useCallback(
     async (
@@ -131,14 +187,17 @@ export function App() {
   );
 
   const handleAddTask = async (task: RealTask) => {
+    recordUpsert('task', task.id);
     updateLocal((prev) => ({ ...prev, tasks: [task, ...prev.tasks] }));
     showToast(task.bucket === 'play' ? '已加入今天（玩）' : '已加入今天');
+    scheduleCloudAutoSync();
     await mutateWithQueue({ method: 'POST', url: '/api/tasks', body: task }, () =>
       api.createTask(task),
     );
   };
 
   const handleUpdateTask = async (id: string, patch: Partial<RealTask>) => {
+    recordUpsert('task', id);
     updateLocal((prev) => {
       const nextTasks = prev.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t));
       if (patch.date !== undefined) {
@@ -149,23 +208,28 @@ export function App() {
       }
       return { ...prev, tasks: nextTasks };
     });
+    scheduleCloudAutoSync();
     await mutateWithQueue({ method: 'PUT', url: `/api/tasks/${id}`, body: patch }, () =>
       api.updateTask(id, patch),
     );
   };
 
   const handleDeleteTask = async (id: string) => {
+    recordDelete('task', id);
     updateLocal((prev) => ({ ...prev, tasks: prev.tasks.filter((t) => t.id !== id) }));
+    scheduleCloudAutoSync();
     await mutateWithQueue({ method: 'DELETE', url: `/api/tasks/${id}` }, () =>
       api.deleteTask(id),
     );
   };
 
   const handleToggleAnchor = async (date: string, anchorId: string, done: boolean) => {
+    recordUpsert('log', anchorLogKey(date, anchorId));
     updateLocal((prev) => {
       const rest = prev.anchorLogs.filter((l) => !(l.date === date && l.anchorId === anchorId));
       return { ...prev, anchorLogs: [...rest, { date, anchorId, done }] };
     });
+    scheduleCloudAutoSync();
     const log = { date, anchorId, done };
     await mutateWithQueue({ method: 'PUT', url: '/api/anchor-logs', body: log }, () =>
       api.toggleAnchorLog(log),
@@ -173,6 +237,7 @@ export function App() {
   };
 
   const handleSaveAnchor = async (anchor: LongTermAnchor, isEdit: boolean) => {
+    recordUpsert('anchor', anchor.id);
     updateLocal((prev) => ({
       ...prev,
       anchors: isEdit
@@ -180,6 +245,7 @@ export function App() {
         : [...prev.anchors, anchor],
     }));
     showToast(isEdit ? '已更新底座' : '已加入底座');
+    scheduleCloudAutoSync();
     await mutateWithQueue(
       isEdit
         ? { method: 'PUT', url: `/api/anchors/${anchor.id}`, body: anchor }
@@ -190,20 +256,23 @@ export function App() {
 
   const handleRestoreAnchor = useCallback(
     async (id: string) => {
+      recordUpsert('anchor', id);
       updateLocal((prev) => ({
         ...prev,
         anchors: prev.anchors.map((a) => (a.id === id ? { ...a, active: true } : a)),
       }));
       showToast('已恢复到底座');
+      scheduleCloudAutoSync();
       await mutateWithQueue(
         { method: 'PUT', url: `/api/anchors/${id}`, body: { active: true } },
         () => api.updateAnchor(id, { active: true }),
       );
     },
-    [mutateWithQueue, showToast, updateLocal],
+    [mutateWithQueue, scheduleCloudAutoSync, showToast, updateLocal],
   );
 
   const handleArchiveAnchor = async (id: string) => {
+    recordUpsert('anchor', id);
     updateLocal((prev) => ({
       ...prev,
       anchors: prev.anchors.map((a) => (a.id === id ? { ...a, active: false } : a)),
@@ -212,18 +281,21 @@ export function App() {
       label: '撤销',
       action: () => void handleRestoreAnchor(id),
     });
+    scheduleCloudAutoSync();
     await mutateWithQueue({ method: 'DELETE', url: `/api/anchors/${id}` }, () =>
       api.deleteAnchor(id, false),
     );
   };
 
   const handleHardDeleteAnchor = async (id: string) => {
+    recordDelete('anchor', id);
     updateLocal((prev) => ({
       ...prev,
       anchors: prev.anchors.filter((a) => a.id !== id),
       anchorLogs: prev.anchorLogs.filter((l) => l.anchorId !== id),
     }));
     showToast('已彻底删除');
+    scheduleCloudAutoSync();
     await mutateWithQueue({ method: 'DELETE', url: `/api/anchors/${id}?hard=1` }, () =>
       api.deleteAnchor(id, true),
     );
@@ -244,19 +316,23 @@ export function App() {
       link: '',
       createdAt: new Date().toISOString(),
     };
+    recordUpsert('trace', trace.id);
     updateLocal((prev) => ({ ...prev, traces: [trace, ...prev.traces] }));
     showToast(tag === 'daily' ? '已记入日常' : '已记入厚度');
+    scheduleCloudAutoSync();
     await mutateWithQueue({ method: 'POST', url: '/api/traces', body: trace }, () =>
       api.createTrace(trace),
     );
   };
 
   const handleSaveWish = async (wish: ThicknessWish, isEdit: boolean) => {
+    recordUpsert('wish', wish.id);
     updateLocal((prev) => ({
       ...prev,
       wishes: isEdit ? prev.wishes.map((w) => (w.id === wish.id ? wish : w)) : [wish, ...prev.wishes],
     }));
     showToast(isEdit ? '已保存' : '已加入待办');
+    scheduleCloudAutoSync();
     await mutateWithQueue(
       isEdit
         ? { method: 'PUT', url: `/api/wishes/${wish.id}`, body: wish }
@@ -278,6 +354,8 @@ export function App() {
       steps: wish.steps ?? [],
       createdAt: new Date().toISOString(),
     };
+    recordUpsert('task', task.id);
+    recordDelete('wish', wish.id);
     updateLocal((prev) => ({
       ...prev,
       tasks: [task, ...prev.tasks],
@@ -286,11 +364,14 @@ export function App() {
     showToast('已加入今日安排', {
       label: '撤销',
       action: () => {
+        recordDelete('task', task.id);
+        recordUpsert('wish', wish.id);
         updateLocal((prev) => ({
           ...prev,
           tasks: prev.tasks.filter((t) => t.id !== task.id),
           wishes: [wish, ...prev.wishes],
         }));
+        scheduleCloudAutoSync();
         void Promise.all([
           mutateWithQueue({ method: 'DELETE', url: `/api/tasks/${task.id}` }, () =>
             api.deleteTask(task.id),
@@ -324,6 +405,8 @@ export function App() {
       createdAt: new Date().toISOString(),
     };
 
+    recordUpsert('wish', wish.id);
+    recordUpsert('trace', trace.id);
     updateLocal((prev) => ({
       ...prev,
       wishes: prev.wishes.map((w) => (w.id === wish.id ? updated : w)),
@@ -333,6 +416,8 @@ export function App() {
     showToast('实现了，已记入厚度', {
       label: '撤销',
       action: () => {
+        recordUpsert('wish', wish.id);
+        recordDelete('trace', trace.id);
         updateLocal((prev) => ({
           ...prev,
           wishes: prev.wishes.map((w) =>
@@ -340,6 +425,7 @@ export function App() {
           ),
           traces: prev.traces.filter((t) => t.id !== trace.id),
         }));
+        scheduleCloudAutoSync();
         void Promise.all([
           mutateWithQueue(
             { method: 'PUT', url: `/api/wishes/${wish.id}`, body: { status: 'wish', achievedDate: '' } },
@@ -368,14 +454,17 @@ export function App() {
   };
 
   const handleDeleteWish = async (id: string) => {
+    recordDelete('wish', id);
     updateLocal((prev) => ({ ...prev, wishes: prev.wishes.filter((w) => w.id !== id) }));
     showToast('已删除');
+    scheduleCloudAutoSync();
     await mutateWithQueue({ method: 'DELETE', url: `/api/wishes/${id}` }, () =>
       api.deleteWish(id),
     );
   };
 
   const handleSaveTrace = async (trace: TraceEntry, isEdit: boolean) => {
+    recordUpsert('trace', trace.id);
     updateLocal((prev) => ({
       ...prev,
       traces: isEdit
@@ -383,6 +472,7 @@ export function App() {
         : [trace, ...prev.traces],
     }));
     showToast(isEdit ? '已保存' : '已留痕');
+    scheduleCloudAutoSync();
     await mutateWithQueue(
       isEdit
         ? { method: 'PUT', url: `/api/traces/${trace.id}`, body: trace }
@@ -392,8 +482,10 @@ export function App() {
   };
 
   const handleDeleteTrace = async (id: string) => {
+    recordDelete('trace', id);
     updateLocal((prev) => ({ ...prev, traces: prev.traces.filter((t) => t.id !== id) }));
     showToast('已删除');
+    scheduleCloudAutoSync();
     await mutateWithQueue({ method: 'DELETE', url: `/api/traces/${id}` }, () =>
       api.deleteTrace(id),
     );
@@ -401,6 +493,13 @@ export function App() {
 
   const handleReorder = useCallback(
     async (table: 'anchors' | 'tasks' | 'wishes' | 'traces', ids: string[]) => {
+      const kindMap = {
+        anchors: 'anchor',
+        tasks: 'task',
+        wishes: 'wish',
+        traces: 'trace',
+      } as const;
+      recordUpsertMany(ids.map((id) => ({ kind: kindMap[table], id })));
       const orderMap = new Map(ids.map((id, idx) => [id, idx]));
       updateLocal((prev) => {
         const sortArr = <T extends { id: string; sortOrder?: number }>(arr: T[]) =>
@@ -436,12 +535,13 @@ export function App() {
           }),
         };
       });
+      scheduleCloudAutoSync();
       await mutateWithQueue(
         { method: 'POST', url: '/api/reorder', body: { table, ids } },
         () => api.reorder(table, ids),
       );
     },
-    [mutateWithQueue, updateLocal],
+    [mutateWithQueue, scheduleCloudAutoSync, updateLocal],
   );
 
   const handleExportJson = () => {
